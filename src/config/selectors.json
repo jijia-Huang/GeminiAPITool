@@ -1,0 +1,43 @@
+{
+  "inputField": {
+    "primary": "div[contenteditable=\"true\"]",
+    "secondary": "textarea[id*=\"prompt\"]",
+    "tertiary": "[role=\"textbox\"]",
+    "fallback": "input[type=\"text\"]",
+    "description": "主要用於 contenteditable div，備選方案包括 textarea 和 input 框"
+  },
+  "sendButton": {
+    "primary": "button[aria-label*=\"Send\"], button[aria-label*=\"send\"]",
+    "secondary": "button:contains(\"Send\")",
+    "tertiary": "[role=\"button\"][aria-label*=\"send\"]",
+    "fallback": "button[type=\"submit\"]",
+    "description": "通過 aria-label 和文本內容查找發送按鈕"
+  },
+  "responseContainer": {
+    "primary": "div[role=\"main\"]",
+    "secondary": "[role=\"article\"]",
+    "tertiary": "div.message-container",
+    "fallback": "div[aria-label*=\"response\"]",
+    "description": "消息容器和主要內容區域"
+  },
+  "login": {
+    "emailInput": "input[type=\"email\"]",
+    "passwordInput": "input[type=\"password\"]",
+    "submitButton": "button:contains(\"Next\"), button:contains(\"Sign in\")",
+    "description": "Google 登錄表單相關選擇器"
+  },
+  "message": {
+    "container": "[role=\"article\"]",
+    "userMessage": "[role=\"article\"][data-author=\"user\"]",
+    "modelMessage": "[role=\"article\"][data-author=\"model\"]",
+    "content": "[role=\"article\"] div[data-content-type=\"text\"]",
+    "timestamp": "[role=\"article\"] time",
+    "description": "對話消息相關選擇器"
+  },
+  "navigation": {
+    "newChat": "button[aria-label*=\"New chat\"]",
+    "menu": "button[aria-label*=\"menu\"]",
+    "settings": "button[aria-label*=\"Settings\"]",
+    "description": "導航和菜單相關選擇器"
+  }
+}
