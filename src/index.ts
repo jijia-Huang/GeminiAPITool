@@ -93,3 +93,12 @@ export { retryWithBackoff, retryWithTimeout, isRetryableError } from '@/utils/re
 export { RetryableError, NonRetryableError } from '@/utils/retry.js';
 export { MultimodalService } from '@/services/multimodal-service.js';
 export type { ProcessImageResult } from '@/services/multimodal-service.js';
+
+// 導出存儲模塊
+export { FileStorage, fileStorage } from '@/storage/file-storage.js';
+export { ConversationStore } from '@/storage/conversation-store.js';
+export { SessionStore } from '@/storage/session-store.js';
+export { StorageManager, storageManager } from '@/storage/storage-manager.js';
+
+// 導出 API 路由工廠
+export { createConversationRoutes } from '@/api/routes/conversations.routes.js';
