@@ -1,6 +1,6 @@
 /**
  * Gemini Web Crawler - 主入口文件
- * Phase 1: 項目初始化
+ * Phase 2: 核心基礎設施
  */
 
 import { Logger } from '@/utils/logger.js';
@@ -11,6 +11,8 @@ import {
   LOG_LEVEL,
   TIMEOUTS,
 } from '@/config/constants.js';
+import BrowserManager from '@/core/browser-manager.js';
+import SessionManager from '@/core/session-manager.js';
 
 const logger = Logger.createLogger('main');
 
@@ -78,4 +80,8 @@ process.on('SIGINT', () => {
 // 啟動應用
 start();
 
+// 導出核心模塊供外部使用
 export { initialize, start };
+export { default as BrowserManager } from '@/core/browser-manager.js';
+export { default as SessionManager } from '@/core/session-manager.js';
+export type { SessionState } from '@/core/session-manager.js';
