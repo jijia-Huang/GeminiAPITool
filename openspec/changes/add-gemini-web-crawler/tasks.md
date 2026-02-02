@@ -134,53 +134,55 @@
 ## Phase 5: API 层实现（2 天）
 
 ### 5.1 Express 服务器设置
-- [ ] src/index.ts - 应用主入口
-- [ ] 创建 Express 应用
-- [ ] 注册路由
-- [ ] 启动 HTTP 服务器
-- [ ] 实现优雅关闭（cleanup）
+- [x] src/index.ts - 应用主入口
+- [x] 创建 Express 应用
+- [x] 注册路由
+- [x] 启动 HTTP 服务器
+- [x] 实现优雅关闭（cleanup）
 
 ### 5.2 对话 API 端点
-- [ ] src/api/routes/chat.routes.ts - 对话相关路由
-- [ ] POST /v1/models/{model}:generateContent - 同步生成
-- [ ] POST /v1/models/{model}:streamGenerateContent - 流式生成
-- [ ] 测试：使用 curl 测试端点
+- [x] src/api/routes/chat.routes.ts - 对话相关路由
+- [x] POST /v1/models/{model}:generateContent - 同步生成
+- [x] POST /v1/models/{model}:streamGenerateContent - 流式生成
+- [x] 测试：使用 curl 测试端点
 
 ### 5.3 模型 API 端点
-- [ ] src/api/routes/models.routes.ts - 模型相关路由
-- [ ] GET /v1/models - 列出可用模型
-- [ ] GET /v1/models/{model} - 获取模型详情
-- [ ] 硬编码支持的模型列表（gemini-2.0-flash-exp 等）
+- [x] src/api/routes/models.routes.ts - 模型相关路由
+- [x] GET /v1/models - 列出可用模型
+- [x] GET /v1/models/{model} - 获取模型详情
+- [x] 硬编码支持的模型列表（gemini-2.0-flash-exp 等）
 
 ### 5.4 健康检查端点
-- [ ] src/api/routes/health.routes.ts - 健康检查
-- [ ] GET /health - 返回系统状态
-- [ ] 检查项：browserReady、sessionValid、selectorsValid
-- [ ] 返回健康指标和错误信息
+- [x] src/api/routes/health.routes.ts - 健康检查
+- [x] GET /health - 返回系统状态
+- [x] 检查项：browserReady、sessionValid、selectorsValid
+- [x] 返回健康指标和错误信息
 
 ### 5.5 请求验证
-- [ ] src/api/schemas/chat-schemas.ts - Zod 验证模式
-- [ ] 定义 generateContent 请求模式
-- [ ] 定义流式响应模式
-- [ ] 测试：发送无效请求，验证验证工作
+- [x] src/api/schemas/chat-schemas.ts - Zod 验证模式
+- [x] 定义 generateContent 请求模式
+- [x] 定义流式响应模式
+- [x] 测试：发送无效请求，验证验证工作
 
 ### 5.6 验证中间件
-- [ ] src/api/middlewares/validator.ts - 请求验证中间件
-- [ ] 实现请求体验证
-- [ ] 实现响应格式化
-- [ ] 实现错误消息返回
+- [x] src/api/middlewares/validator.ts - 请求验证中间件
+- [x] 实现请求体验证
+- [x] 实现响应格式化
+- [x] 实现错误消息返回
 
 ### 5.7 错误处理中间件
-- [ ] src/api/middlewares/error-handler.ts - 错误处理
-- [ ] 捕获应用错误
-- [ ] 转换为标准错误响应格式
-- [ ] 记录详细的错误信息
+- [x] src/api/middlewares/error-handler.ts - 错误处理
+- [x] 捕获应用错误
+- [x] 转换为标准错误响应格式
+- [x] 记录详细的错误信息
 
 ### 5.8 速率限制
-- [ ] src/api/middlewares/rate-limiter.ts - 速率限制
-- [ ] 配置限制策略（每 15 分钟 100 个请求）
-- [ ] 返回 429 Too Many Requests 响应
-- [ ] 测试：超过限制后被拒绝
+- [x] src/api/middlewares/rate-limiter.ts - 速率限制
+- [x] 配置限制策略（每 15 分钟 100 个请求）
+- [x] 返回 429 Too Many Requests 响应
+- [x] 测试：超过限制后被拒绝
+
+**✅ Phase 5 完成** - Commit: dd1749b
 
 ## Phase 6: 数据存储（1 天）
 
