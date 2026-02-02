@@ -285,6 +285,15 @@ export class RequestQueue {
   }
 
   /**
+   * 獲取隊列最大大小
+   *
+   * @returns 隊列的最大容量
+   */
+  getMaxSize(): number {
+    return this.maxSize;
+  }
+
+  /**
    * 獲取隊列狀態
    *
    * @returns 包含隊列統計信息的對象

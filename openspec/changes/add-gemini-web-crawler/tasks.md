@@ -185,37 +185,39 @@
 ## Phase 6: 数据存储（1 天）
 
 ### 6.1 文件存储抽象层
-- [ ] src/storage/file-storage.ts - 文件操作抽象
-- [ ] 实现文件读写
-- [ ] 实现目录创建和清理
-- [ ] 实现文件锁定机制（避免并发访问）
+- [x] src/storage/file-storage.ts - 文件操作抽象
+- [x] 实现文件读写
+- [x] 实现目录创建和清理
+- [x] 实现文件锁定机制（避免并发访问）
 
 ### 6.2 对话存储实现
-- [ ] src/storage/conversation-store.ts - 对话存储
-- [ ] 实现对话保存（JSON 格式）
-- [ ] 实现对话加载
-- [ ] 实现对话列表
-- [ ] 实现对话删除
-- [ ] 测试：保存和加载对话
+- [x] src/storage/conversation-store.ts - 对话存储
+- [x] 实现对话保存（JSON 格式）
+- [x] 实现对话加载
+- [x] 实现对话列表
+- [x] 实现对话删除
+- [x] 测试：保存和加载对话
 
 ### 6.3 Session 存储实现
-- [ ] src/storage/session-store.ts - Session 持久化
-- [ ] 保存 cookies 和 localStorage
-- [ ] 加载并恢复 Session
-- [ ] 处理加密（可选）
+- [x] src/storage/session-store.ts - Session 持久化
+- [x] 保存 cookies 和 localStorage
+- [x] 加载并恢复 Session
+- [x] 处理加密（可选）
 
 ### 6.4 对话管理 API
-- [ ] 创建 src/api/routes/conversations.routes.ts
-- [ ] GET /v1/conversations - 列出所有对话
-- [ ] GET /v1/conversations/{id} - 获取对话详情
-- [ ] POST /v1/conversations - 创建新对话
-- [ ] DELETE /v1/conversations/{id} - 删除对话
-- [ ] 测试：CRUD 操作
+- [x] 创建 src/api/routes/conversations.routes.ts
+- [x] GET /v1/conversations - 列出所有对话
+- [x] GET /v1/conversations/{id} - 获取对话详情
+- [x] POST /v1/conversations - 创建新对话
+- [x] DELETE /v1/conversations/{id} - 删除对话
+- [x] 测试：CRUD 操作
 
 ### 6.5 Markdown 导出功能（可选）
-- [ ] 实现对话导出为 .md 格式
-- [ ] 支持图像以 data URI 形式嵌入
-- [ ] 提供下载端点
+- [x] 实现对话导出为 .md 格式
+- [x] 支持图像以 data URI 形式嵌入
+- [x] 提供下载端点
+
+**✅ Phase 6 完成** - Commit: dc1b5c3
 
 ## Phase 7: 测试和文档（2 天）
 
