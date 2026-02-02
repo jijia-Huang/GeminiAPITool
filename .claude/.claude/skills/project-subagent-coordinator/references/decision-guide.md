@@ -13,6 +13,9 @@
 | "檢查代碼品質" | Reviewer | `code-reviewer.md` | 代碼審查（只提反饋，可跑 git diff） |
 | "寫單元測試" / TDD | Tester | `tdd-guide.md` | 測試先行、覆蓋率、E2E |
 | "更新 README" | Documentation | `documentation.md` | 文檔編寫與代碼一致性檢查 |
+| **OpenSpec：建立變更提案** | 指令 OpenSpec: Proposal；可先 Planner | `planner.md` + `.claude/commands/openspec/proposal.md` | 產出 proposal.md / tasks.md / spec deltas，驗證通過再實作 |
+| **OpenSpec：實作已核准變更** | 指令 OpenSpec: Apply；或 Architect→Tester→Implementer | `.claude/commands/openspec/apply.md` 或 agents 依序 | 依 proposal/tasks 循序實作 |
+| **OpenSpec：部署後歸檔** | 指令 OpenSpec: Archive；可選 Documentation | `.claude/commands/openspec/archive.md` | 歸檔變更、更新 specs |
 
 ## 場景示例
 
@@ -60,6 +63,26 @@
 調用 Planner (planner.md): 分析需求、產出實施計畫
 → 後續流程由用戶決定是否繼續進入架構和實現階段
 ```
+
+### 場景 5：OpenSpec 驅動（提案 → 實作 → 歸檔）
+```
+用戶: "幫我建立一個變更提案 / 寫 spec for XXX" 或 "OpenSpec: Proposal"
+↓
+先讀 openspec/AGENTS.md；可調用 Planner 分析需求與步驟
+↓
+執行 OpenSpec: Proposal：產出 proposal.md、tasks.md、design.md（若需）、spec deltas
+↓
+openspec validate <id> --strict 通過後，用戶核准
+↓
+用戶: "實作這個變更 / OpenSpec: Apply"
+↓
+讀 proposal/tasks/design；可依序 Architect → Tester → Implementer，或直接執行 OpenSpec: Apply
+↓
+完成後用戶: "歸檔 / OpenSpec: Archive"
+↓
+執行 OpenSpec: Archive；可選 Documentation 更新文檔
+```
+詳見 [openspec-agents-workflow.md](openspec-agents-workflow.md)。
 
 ## Agent 的嚴格邊界（對應 `.claude/agents/` 定義）
 

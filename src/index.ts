@@ -91,3 +91,5 @@ export { RequestQueue, RequestStatus } from '@/core/request-queue.js';
 export type { QueueRequest, QueueStatus } from '@/core/request-queue.js';
 export { retryWithBackoff, retryWithTimeout, isRetryableError } from '@/utils/retry.js';
 export { RetryableError, NonRetryableError } from '@/utils/retry.js';
+export { MultimodalService } from '@/services/multimodal-service.js';
+export type { ProcessImageResult } from '@/services/multimodal-service.js';

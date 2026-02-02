@@ -1,6 +1,6 @@
 ---
 name: Project SubAgent Coordinator
-description: Orchestrate specialized sub-agents for complex development tasks. Use when facing multi-step development tasks (requirements gathering, architecture design, implementation, code review, testing, documentation). Automatically selects the appropriate agent(s) based on task type, or responds to explicit agent invocations like /planner, /architect, /implementer, /reviewer, /tester, /documentation.
+description: Orchestrate specialized sub-agents for complex development tasks. Use when facing multi-step development tasks (requirements gathering, architecture design, implementation, code review, testing, documentation), or when using OpenSpec (proposal, spec, change, plan, breaking changes, architecture shifts). Automatically selects the appropriate agent(s) based on task type, or responds to explicit agent invocations like /planner, /architect, /implementer, /reviewer, /tester, /documentation, or OpenSpec commands (Proposal, Apply, Archive).
 ---
 
 # Project SubAgent Coordinator
@@ -69,6 +69,31 @@ For detailed decision examples and quick lookup table, see [references/decision-
 ### Explicit Agent Invocation
 
 使用者打 `/planner`、`/reviewer`、`/tester` 等時，依**上表**對應的 `subagent_type` 呼叫該 agent（`/reviewer` → `code-reviewer`，`/tester` → `tdd-guide`）。
+
+## OpenSpec + Agents 整合工作流
+
+當請求涉及 **proposal、spec、change、plan、breaking change、架構變更** 時，先讀 `@/openspec/AGENTS.md`，再依 OpenSpec 三階段與 agents 對應執行。完整對應與步驟見 [references/openspec-agents-workflow.md](references/openspec-agents-workflow.md)。
+
+### 觸發條件（走 OpenSpec 整合）
+
+- 使用者說：「建立變更提案」「OpenSpec: Proposal」「幫我寫 spec proposal」
+- 使用者說：「實作這個變更」「OpenSpec: Apply」「依 proposal 實作」
+- 使用者說：「歸檔變更」「OpenSpec: Archive」「部署完成，歸檔」
+
+### 階段與 Agent / 指令對照
+
+| OpenSpec 階段 | 建議作法 |
+|---------------|----------|
+| **Stage 1: Creating Changes** | 使用指令 **OpenSpec: Proposal**；必要時先呼叫 **Planner** 分析需求與步驟，再產出 `proposal.md`、`tasks.md`、`design.md`（若需）、spec deltas，並執行 `openspec validate <id> --strict`。 |
+| **Stage 2: Implementing Changes** | 使用指令 **OpenSpec: Apply**；或依序呼叫 **Architect**（若需補設計）→ **Tester**（Red）→ **Implementer**（Green），輸入為 `openspec/changes/<id>/` 的 proposal / tasks / design。 |
+| **Stage 3: Archiving Changes** | 使用指令 **OpenSpec: Archive**；可選 **Documentation** 更新文檔與歸檔後規格一致。 |
+
+### 實作使用方式
+
+1. **收到提案/規格類請求**：先讀 `openspec/AGENTS.md` 與 `references/openspec-agents-workflow.md`，決定走「僅提案」或「提案 + 實作」。
+2. **Stage 1**：可建立 Task 給 **Planner**（`subagent_type: planner`）產出實施計畫與步驟，再撰寫 `openspec/changes/<id>/` 並驗證。
+3. **Stage 2**：可建立 Task 依序給 **Architect** / **Tester** / **Implementer**，或直接執行 **OpenSpec: Apply**。
+4. **Stage 3**：執行 **OpenSpec: Archive**，必要時再派 Task 給 **Documentation**。
 
 ## Implementation Pattern
 

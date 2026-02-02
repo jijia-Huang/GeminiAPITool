@@ -10,6 +10,8 @@ import { Page, ElementHandle } from 'puppeteer';
 import { Logger } from '@/utils/logger.js';
 import { TIMEOUTS } from '@/config/constants.js';
 import { v4 as uuidv4 } from 'uuid';
+import { MultimodalService } from '@/services/multimodal-service.js';
+import fs from 'fs/promises';
 
 const logger = Logger.createLogger('GeminiCrawler');
 
@@ -60,9 +62,11 @@ export class GeminiCrawler {
   private page: Page | null = null;
   private isInitialized: boolean = false;
   private responseContainerSelector: string | null = null;
+  private multimodalService: MultimodalService;
 
   constructor() {
     logger.debug('GeminiCrawler instance created');
+    this.multimodalService = new MultimodalService();
   }
 
   /**
@@ -424,13 +428,62 @@ export class GeminiCrawler {
   }
 
   /**
+   * 上傳圖像到頁面
+   * 定位上傳輸入框，上傳圖像文件，等待上傳完成
+   *
+   * @param imagePath 圖像文件路徑
+   * @throws 如果上傳失敗
+   */
+  private async uploadImage(imagePath: string): Promise<void> {
+    if (!this.page) {
+      throw new Error('Page not initialized');
+    }
+
+    const maxRetries = 2;
+    let lastError: Error | null = null;
+
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        logger.debug(`Uploading image (attempt ${attempt}/${maxRetries})`, {
+          imagePath,
+        });
+
+        await this.multimodalService.uploadToPage(
+          this.page,
+          imagePath,
+          TIMEOUTS.WAIT_FOR_ELEMENT_TIMEOUT
+        );
+
+        logger.info('Image uploaded successfully');
+        return;
+      } catch (error) {
+        lastError = error instanceof Error ? error : new Error(String(error));
+        const errorMsg = lastError.message;
+
+        if (attempt < maxRetries) {
+          logger.warn(`Upload attempt ${attempt} failed, retrying: ${errorMsg}`);
+          // 等待 1 秒後重試
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        } else {
+          logger.error(`Image upload failed after ${maxRetries} attempts`);
+        }
+      }
+    }
+
+    if (lastError) {
+      throw lastError;
+    }
+  }
+
+  /**
    * 發送多模態消息（文本 + 圖像）
-   * 注：當前實現為基礎版本，支持圖像路徑上傳
+   * 驗證圖像 → 處理圖像 → 上傳 → 輸入文本 → 發送 → 等待響應
    *
    * @param text 文本內容
-   * @param imagePath 圖像文件路徑
+   * @param imagePath 圖像文件路徑或 base64 數據
    * @param options 發送選項
    * @returns 模型的響應文本
+   * @throws 如果發送失敗
    */
   async sendMultimodalMessage(
     text: string,
@@ -441,40 +494,160 @@ export class GeminiCrawler {
       throw new Error('GeminiCrawler not initialized');
     }
 
+    const timeout = options?.timeout || TIMEOUTS.REQUEST_TIMEOUT;
+    let processedImagePath: string | null = null;
+
     try {
       logger.info('Sending multimodal message', {
         textLength: text.length,
-        imagePath,
+        imagePathLength: imagePath.length,
         conversationId: options?.conversationId || 'default',
       });
 
-      // 這是一個佔位符實現
-      // 完整的實現需要：
-      // 1. 找到上傳按鈕
-      // 2. 上傳圖像文件
-      // 3. 輸入文本
-      // 4. 發送消息
+      // 1. 檢查 imagePath 是否為 base64 或文件路徑
+      let finalImagePath = imagePath;
 
-      // 目前只發送文本作為後備方案
-      logger.warn('Multimodal support is placeholder, sending as text only');
-      const response = await this.sendMessage(text, options);
+      if (imagePath.startsWith('data:image/') || imagePath.includes(',')) {
+        // Base64 data URL - 提取 MIME 類型和數據
+        const matches = imagePath.match(/^data:([^;]+);base64,(.+)$/);
+        if (matches) {
+          const [, mimeType, base64Data] = matches;
+          logger.debug('Processing base64 image data', { mimeType });
+
+          const result = await this.multimodalService.processImage(base64Data, mimeType);
+          finalImagePath = result.path;
+          processedImagePath = result.path;
+
+          logger.info('Base64 image processed and saved', {
+            path: result.path,
+            size: result.size,
+            wasCompressed: result.wasCompressed,
+          });
+        }
+      } else if (imagePath.includes(';base64')) {
+        // 標準 base64 編碼 - 嘗試提取
+        const parts = imagePath.split(';base64,');
+        if (parts.length === 2) {
+          const mimeType = parts[0].replace('data:', '');
+          const base64Data = parts[1];
+
+          const result = await this.multimodalService.processImage(base64Data, mimeType);
+          finalImagePath = result.path;
+          processedImagePath = result.path;
+        }
+      }
+
+      // 2. 上傳圖像
+      await this.uploadImage(finalImagePath);
+
+      // 3. 輸入文本消息
+      await this.typeMessage(text);
+
+      // 4. 點擊發送按鈕
+      const sendButton = await this.locateSendButton();
+      if (!sendButton) {
+        throw new Error('Could not locate send button');
+      }
+
+      logger.debug('Clicking send button for multimodal message');
+      await sendButton.click();
+
+      // 5. 等待響應
+      const response = await Promise.race([
+        this.waitForResponse(),
+        new Promise<string>((_, reject) =>
+          setTimeout(() => reject(new Error('Response wait timeout')), timeout)
+        ),
+      ]);
+
+      logger.info('Multimodal message sent and response received', {
+        responseLength: response.length,
+        conversationId: options?.conversationId || 'default',
+      });
 
       return response;
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : String(error);
-      logger.error(`Failed to send multimodal message: ${errorMsg}`);
+      logger.error(`Failed to send multimodal message: ${errorMsg}`, {
+        conversationId: options?.conversationId || 'default',
+        error: errorMsg,
+      });
+      throw error;
+    } finally {
+      // 清理臨時文件
+      if (processedImagePath) {
+        try {
+          await this.multimodalService.cleanup(processedImagePath);
+        } catch (cleanupError) {
+          const errorMsg =
+            cleanupError instanceof Error
+              ? cleanupError.message
+              : String(cleanupError);
+          logger.warn(`Failed to cleanup temp image: ${errorMsg}`);
+        }
+      }
+    }
+  }
+
+  /**
+   * 上傳圖像並發送多模態消息
+   * 便利方法：直接上傳本地圖像文件並與文本一起發送
+   *
+   * @param text 文本內容
+   * @param imageFilePath 本地圖像文件完整路徑
+   * @param options 發送選項
+   * @returns 模型的響應文本
+   * @throws 如果發送失敗
+   */
+  async sendMultimodalMessageWithFile(
+    text: string,
+    imageFilePath: string,
+    options?: SendMultimodalMessageOptions
+  ): Promise<string> {
+    if (!this.isInitialized || !this.page) {
+      throw new Error('GeminiCrawler not initialized');
+    }
+
+    try {
+      logger.info('Sending multimodal message with file', {
+        textLength: text.length,
+        imageFilePath,
+        conversationId: options?.conversationId || 'default',
+      });
+
+      // 驗證文件存在
+      try {
+        await fs.access(imageFilePath);
+      } catch {
+        throw new Error(`Image file not found: ${imageFilePath}`);
+      }
+
+      // 直接使用文件路徑發送（不需要處理 base64）
+      return await this.sendMultimodalMessage(text, imageFilePath, options);
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      logger.error(`Failed to send multimodal message with file: ${errorMsg}`);
       throw error;
     }
   }
 
   /**
    * 清理資源
-   * 關閉頁面連接
+   * 關閉頁面連接，清理臨時文件
    */
   async cleanup(): Promise<void> {
     try {
       if (this.page) {
         logger.info('Cleaning up GeminiCrawler');
+
+        // 清理臨時目錄
+        try {
+          await this.multimodalService.cleanupTempDirectory();
+        } catch (error) {
+          const errorMsg = error instanceof Error ? error.message : String(error);
+          logger.warn(`Failed to cleanup temp directory: ${errorMsg}`);
+        }
+
         this.page = null;
         this.isInitialized = false;
         logger.debug('GeminiCrawler cleaned up');
@@ -483,6 +656,14 @@ export class GeminiCrawler {
       const errorMsg = error instanceof Error ? error.message : String(error);
       logger.warn(`Error during cleanup: ${errorMsg}`);
     }
+  }
+
+  /**
+   * 獲取多模態服務實例
+   * 用於直接訪問多模態功能（如圖像驗證、壓縮等）
+   */
+  getMultimodalService(): MultimodalService {
+    return this.multimodalService;
   }
 
   /**
