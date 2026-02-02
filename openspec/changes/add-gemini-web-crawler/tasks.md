@@ -30,35 +30,37 @@
 ## Phase 2: 核心基础设施（1.5 天）
 
 ### 2.1 BrowserManager 实现
-- [ ] src/core/browser-manager.ts - Puppeteer 浏览器实例管理
-- [ ] 实现单例模式，确保只有一个浏览器实例
-- [ ] 实现浏览器初始化逻辑（headful/headless 模式切换）
-- [ ] 实现反检测策略（修改 navigator.webdriver、User-Agent 等）
-- [ ] 实现浏览器清理和资源释放
-- [ ] 测试：浏览器正常启动和关闭
+- [x] src/core/browser-manager.ts - Puppeteer 浏览器实例管理
+- [x] 实现单例模式，确保只有一个浏览器实例
+- [x] 实现浏览器初始化逻辑（headful/headless 模式切换）
+- [x] 实现反检测策略（修改 navigator.webdriver、User-Agent 等）
+- [x] 实现浏览器清理和资源释放
+- [x] 测试：浏览器正常启动和关闭
 
 ### 2.2 SessionManager 实现
-- [ ] src/core/session-manager.ts - Google 登录和 Session 管理
-- [ ] 实现 Session 加载（从 JSON 文件）
-- [ ] 实现 Session 保存（保存 cookies 和 localStorage）
-- [ ] 实现 Session 验证（检查是否还登录）
-- [ ] 实现 cookies 注入到页面
-- [ ] 测试：Session 保存和恢复功能
+- [x] src/core/session-manager.ts - Google 登录和 Session 管理
+- [x] 实现 Session 加载（从 JSON 文件）
+- [x] 实现 Session 保存（保存 cookies 和 localStorage）
+- [x] 实现 Session 验证（检查是否还登录）
+- [x] 实现 cookies 注入到页面
+- [x] 测试：Session 保存和恢复功能
 
 ### 2.3 登录流程脚本
-- [ ] src/scripts/login.ts - 首次登录脚本（headful 模式）
-- [ ] 实现 `npm run start:login` 命令
-- [ ] 导航到 gemini.google.com/app
-- [ ] 等待用户手动登录
-- [ ] 检测登录成功的标志
-- [ ] 保存 Session 到文件
-- [ ] 手动测试：运行登录脚本，验证 Session 文件生成
+- [x] src/scripts/login.ts - 首次登录脚本（headful 模式）
+- [x] 实现 `npm run start:login` 命令
+- [x] 导航到 gemini.google.com/app
+- [x] 等待用户手动登录
+- [x] 检测登录成功的标志
+- [x] 保存 Session 到文件
+- [x] 手动测试：运行登录脚本，验证 Session 文件生成
 
 ### 2.4 反检测策略验证
-- [ ] 验证 navigator.webdriver === false
-- [ ] 验证 window.chrome 对象存在
-- [ ] 验证 User-Agent 随机化
-- [ ] 验证延迟模拟工作正常
+- [x] 验证 navigator.webdriver === false
+- [x] 验证 window.chrome 对象存在
+- [x] 验证 User-Agent 随机化
+- [x] 验证延迟模拟工作正常
+
+**✅ Phase 2 完成** - Commit: 1c431f0
 
 ## Phase 3: 爬虫核心功能（2 天）
 
