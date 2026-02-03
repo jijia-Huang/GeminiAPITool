@@ -113,8 +113,8 @@ export function validateModelParameter(
     return;
   }
 
-  // 驗證模型名稱格式
-  if (!model.match(/^models\/[\w-]+$/)) {
+  // 驗證模型名稱格式（允許數字、點、連字號，如 gemini-2.0-flash-exp）
+  if (!model.match(/^models\/[\w.-]+$/)) {
     logger.warn('Invalid model parameter format', {
       model,
       path: req.path,
@@ -122,7 +122,7 @@ export function validateModelParameter(
 
     res.status(400).json({
       code: 400,
-      message: 'Invalid model name format. Expected: models/model-name',
+      message: 'Invalid model name format. Expected: models/model-name (e.g. models/gemini-2.0-flash-exp)',
       status: 'error',
     });
     return;

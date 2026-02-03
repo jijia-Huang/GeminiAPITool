@@ -39,6 +39,8 @@ class BrowserManager {
   /**
    * 私有構造函數
    * 防止直接實例化，確保單例
+   * userDataDir：持久化 profile，登入後下次啟動可保留狀態（參考 Marian Caikovski）
+   * https://marian-caikovski.medium.com/automatically-sign-in-with-google-using-puppeteer-cc2cc656da1c
    */
   private constructor() {
     const dataDir = config.dataDir;
@@ -88,7 +90,19 @@ class BrowserManager {
           ...(BROWSER_CONFIG.args || []),
           // 反檢測選項
           '--disable-blink-features=AutomationControlled',
-          '--disable-features=IsolateOrigins,site-per-process',
+          // 附加反檢測參數
+          '--disable-web-resources',
+          '--no-first-run',
+          '--no-default-browser-check',
+          '--disable-extensions',
+          '--disable-sync',
+          '--disable-translate',
+          '--disable-background-networking',
+          '--disable-component-update',
+          '--disable-sync-types',
+          '--disable-default-apps',
+          '--disable-preconnect',
+          '--disable-client-side-phishing-detection',
         ],
       };
 
@@ -155,27 +169,75 @@ class BrowserManager {
    */
   private async applyAntiDetectionStrategies(page: Page): Promise<void> {
     try {
-      // 1. 修改 navigator.webdriver
+      // 注入所有反檢測腳本
       await page.evaluateOnNewDocument(() => {
+        // 1. 隱藏 webdriver 特性
         Object.defineProperty(navigator, 'webdriver', {
           get: () => false,
         });
-      });
 
-      // 2. 設置 window.chrome 對象
-      await page.evaluateOnNewDocument(() => {
+        // 2. 添加 chrome 對象
         (window as any).chrome = {
           runtime: {},
+          loadTimes: function() {},
+          csi: function() {},
         };
+
+        // 3. 隱藏 Puppeteer 特定的屬性
+        Object.defineProperty(navigator, 'permissions', {
+          get: () => ({
+            query: () => Promise.resolve({ state: Notification.permission })
+          }),
+        });
+
+        // 4. 偽造 plugins
+        Object.defineProperty(navigator, 'plugins', {
+          get: () => [1, 2, 3, 4, 5],
+        });
+
+        // 5. 偽造 languages
+        Object.defineProperty(navigator, 'languages', {
+          get: () => ['en-US', 'en'],
+        });
+
+        // 6. 隱藏 headless 特性
+        Object.defineProperty(navigator, 'maxTouchPoints', {
+          get: () => 10,
+        });
+
+        // 7. 移除 headless 模式特徵
+        const originalQuery = window.matchMedia;
+        window.matchMedia = function(query: string) {
+          if (query === '(display-mode: browser)') {
+            return Object.create(originalQuery.call(window, query), {
+              matches: { value: true },
+            });
+          }
+          return originalQuery.call(window, query);
+        } as any;
       });
 
-      // 3. 隨機化 User-Agent
+      // 設置 User-Agent
       const randomUA = USER_AGENT_POOL[
         Math.floor(Math.random() * USER_AGENT_POOL.length)
       ];
       await page.setUserAgent(randomUA);
 
-      // 4. 注入隨機延遲（1-4 秒）
+      // 設置額外的瀏覽器頭
+      await page.setExtraHTTPHeaders({
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
+        'Accept-Encoding': 'gzip, deflate, br',
+        'Sec-Ch-Ua': '"Not_A Brand";v="8", "Chromium";v="131", "Google Chrome";v="131"',
+        'Sec-Ch-Ua-Mobile': '?0',
+        'Sec-Ch-Ua-Platform': '"Windows"',
+        'Sec-Fetch-Dest': 'document',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Site': 'none',
+        'Upgrade-Insecure-Requests': '1',
+      });
+
+      // 注入隨機延遲（1-4 秒）
       const randomDelay = Math.random() * 3000 + 1000;
       await new Promise(resolve => setTimeout(resolve, randomDelay));
 

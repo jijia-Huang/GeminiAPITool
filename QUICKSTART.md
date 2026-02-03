@@ -15,9 +15,18 @@ npm install
 ### 2. 啟動服務器
 
 ```bash
-# 開發模式（帶自動重新加載）
+# 開發模式（帶自動重新加載，改程式會自動重啟）
 npm run dev
 ```
+
+**注意：** 若你需要在瀏覽器登入後「按 Enter 繼續」，請改用：
+
+```bash
+# 單次執行（不監聽檔案），按 Enter 不會被當成重啟
+npm run dev:run
+```
+
+原因：`npm run dev` 使用 `tsx watch`，在 watch 模式下 **按 Enter 會被 tsx 視為「手動重新執行腳本」**，所以會關掉瀏覽器並重開。首次登入流程請用 `npm run dev:run`。
 
 **預期輸出:**
 ```
@@ -27,40 +36,56 @@ npm run dev
 
 ### 3. 測試 API
 
-在另一個終端窗口執行：
+在另一個終端窗口執行。**模型 ID** 以啟動時擷取的為準（如 `models/gemini-1`、`models/gemini-2`），可先執行「列出模型」查看。
+
+**Bash（Git Bash / WSL）：**
 
 ```bash
 # 健康檢查
 curl http://localhost:3000/health
 
-# 列出模型
+# 列出模型（查看可用的 model name）
 curl http://localhost:3000/v1/models
 
-# 發送消息
-curl -X POST http://localhost:3000/v1/models/models/gemini-2.0-flash-exp:generateContent \
+# 發送消息（將 MODEL 換成上面列出的 name，例如 models/gemini-1）
+MODEL="models/gemini-1"
+curl -X POST "http://localhost:3000/v1/models/${MODEL}:generateContent" \
   -H "Content-Type: application/json" \
   -d '{"contents":[{"role":"user","parts":[{"text":"你好"}]}]}'
 ```
 
+**PowerShell（單行貼上不會被拆行）：**
+
+```powershell
+# 健康檢查
+curl.exe http://localhost:3000/health
+
+# 列出模型
+curl.exe http://localhost:3000/v1/models
+
+# 發送消息（單行；可把 models/gemini-1 改成你看到的 model name）
+curl.exe -X POST "http://localhost:3000/v1/models/models/gemini-1:generateContent" -H "Content-Type: application/json" -d "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"你好\"}]}]}"
+```
+
+> PowerShell 請用 `curl.exe`；單行指令貼上時不會被當成多個指令執行。
+
 ## 使用場景
+
+以下範例的 **model** 請依 `GET /v1/models` 回傳的 `name` 替換（例如 `models/gemini-1`）。
 
 ### 場景 1: 簡單的聊天
 
 ```bash
-curl -X POST http://localhost:3000/v1/models/models/gemini-2.0-flash-exp:generateContent \
+# Bash（先設 MODEL，或直接寫 models/gemini-1）
+MODEL="models/gemini-1"
+curl -X POST "http://localhost:3000/v1/models/${MODEL}:generateContent" \
   -H "Content-Type: application/json" \
-  -d '{
-    "contents": [
-      {
-        "role": "user",
-        "parts": [{"text": "請用中文介紹一下 Python"}]
-      }
-    ],
-    "generationConfig": {
-      "temperature": 0.7,
-      "maxOutputTokens": 500
-    }
-  }'
+  -d '{"contents":[{"role":"user","parts":[{"text":"請用中文介紹一下 Python"}]}],"generationConfig":{"temperature":0.7,"maxOutputTokens":500}}'
+```
+
+```powershell
+# PowerShell 單行
+curl.exe -X POST "http://localhost:3000/v1/models/models/gemini-1:generateContent" -H "Content-Type: application/json" -d "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"請用中文介紹一下 Python\"}]}],\"generationConfig\":{\"temperature\":0.7,\"maxOutputTokens\":500}}"
 ```
 
 ### 場景 2: 對話管理
@@ -70,48 +95,48 @@ curl -X POST http://localhost:3000/v1/models/models/gemini-2.0-flash-exp:generat
 CONV_ID=$(curl -s -X POST http://localhost:3000/v1/conversations \
   -H "Content-Type: application/json" \
   -d '{"title":"我的第一個對話"}' | jq -r '.data.id')
-
 echo "對話 ID: $CONV_ID"
 
-# 發送消息到對話
-curl -X POST "http://localhost:3000/v1/models/models/gemini-2.0-flash-exp:generateContent?conversationId=$CONV_ID" \
+# 發送消息到對話（MODEL 換成你的 model name）
+MODEL="models/gemini-1"
+curl -X POST "http://localhost:3000/v1/models/${MODEL}:generateContent?conversationId=$CONV_ID" \
   -H "Content-Type: application/json" \
-  -d '{
-    "contents": [
-      {"role":"user","parts":[{"text":"你好"}]}
-    ]
-  }'
+  -d '{"contents":[{"role":"user","parts":[{"text":"你好"}]}]}'
 
 # 查看對話
-curl http://localhost:3000/v1/conversations/$CONV_ID
+curl "http://localhost:3000/v1/conversations/$CONV_ID"
 
 # 導出對話
 curl "http://localhost:3000/v1/conversations/$CONV_ID/export" -o conversation.md
 ```
 
+```powershell
+# PowerShell：創建對話並取得 ID（需有 jq 或手動從輸出複製 id）
+$r = curl.exe -s -X POST "http://localhost:3000/v1/conversations" -H "Content-Type: application/json" -d "{\"title\":\"我的第一個對話\"}"
+$CONV_ID = ($r | ConvertFrom-Json).data.id
+curl.exe -X POST "http://localhost:3000/v1/models/models/gemini-1:generateContent?conversationId=$CONV_ID" -H "Content-Type: application/json" -d "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"你好\"}]}]}"
+```
+
 ### 場景 3: Token 計數
 
 ```bash
-curl -X POST http://localhost:3000/v1/models/models/gemini-2.0-flash-exp:countTokens \
+MODEL="models/gemini-1"
+curl -X POST "http://localhost:3000/v1/models/${MODEL}:countTokens" \
   -H "Content-Type: application/json" \
-  -d '{
-    "contents": [
-      {
-        "role": "user",
-        "parts": [{"text": "這是一個測試文本"}]
-      }
-    ]
-  }'
+  -d '{"contents":[{"role":"user","parts":[{"text":"這是一個測試文本"}]}]}'
+```
+
+```powershell
+curl.exe -X POST "http://localhost:3000/v1/models/models/gemini-1:countTokens" -H "Content-Type: application/json" -d "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"這是一個測試文本\"}]}]}"
 ```
 
 ### 場景 4: 流式響應
 
 ```bash
-# 使用 Node.js 客戶端
+# 使用 Node.js 客戶端（MODEL 請改為 GET /v1/models 回傳的 name）
 cat > test-stream.js << 'EOF'
-const EventSource = require('eventsource');
-
-const url = 'http://localhost:3000/v1/models/models/gemini-2.0-flash-exp:streamGenerateContent';
+const MODEL = 'models/gemini-1';
+const url = `http://localhost:3000/v1/models/${MODEL}:streamGenerateContent`;
 
 const payload = {
   contents: [{
@@ -151,7 +176,8 @@ import requests
 import json
 
 BASE_URL = 'http://localhost:3000'
-MODEL = 'models/gemini-2.0-flash-exp'
+# 可先 GET /v1/models 取得可用 model name，例如 models/gemini-1
+MODEL = 'models/gemini-1'
 
 # 1. 發送簡單消息
 def generate_content(text):
@@ -220,7 +246,7 @@ if __name__ == '__main__':
 
 ```javascript
 const BASE_URL = 'http://localhost:3000';
-const MODEL = 'models/gemini-2.0-flash-exp';
+const MODEL = 'models/gemini-1';  // 可改為 GET /v1/models 回傳的 name
 
 // 1. 發送消息
 async function generateContent(text) {
@@ -315,7 +341,8 @@ main();
 
 | 命令 | 說明 |
 |------|------|
-| `npm run dev` | 啟動開發服務器 |
+| `npm run dev` | 啟動開發服務器（watch 模式，改檔會重啟；按 Enter 會觸發重啟） |
+| `npm run dev:run` | 單次啟動（適合首次登入流程，按 Enter 不會重啟） |
 | `npm run build` | 編譯 TypeScript |
 | `npm run lint` | 類型檢查 |
 | `npm start` | 運行編譯後的代碼 |

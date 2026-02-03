@@ -168,11 +168,21 @@ class SessionManager {
     try {
       logger.info('Validating session by navigating to Gemini');
 
-      // 導航到 Gemini
-      await page.goto(GEMINI_URL, {
-        waitUntil: 'networkidle2',
-        timeout: TIMEOUTS.PAGE_LOAD_TIMEOUT,
-      });
+      // 導航到 Gemini（使用寬鬆的等待條件，並處理 frame detached）
+      try {
+        await page.goto(GEMINI_URL, {
+          waitUntil: 'domcontentloaded',  // 更寬鬆的等待
+          timeout: TIMEOUTS.PAGE_LOAD_TIMEOUT,
+        });
+      } catch (gotoError) {
+        const errorMsg = (gotoError as Error).message;
+        if (errorMsg.includes('detached') || errorMsg.includes('Frame')) {
+          logger.warn('Frame detached during navigation, but checking current URL...');
+          // 繼續檢查當前頁面，可能已經在正確位置
+        } else {
+          throw gotoError;
+        }
+      }
 
       // 檢查是否已登錄
       // 寶尋找登錄表單或用戶菜單
@@ -220,7 +230,10 @@ class SessionManager {
 
   /**
    * 恢復 Cookies 到頁面
-   * 設置已保存的 cookies 並注入 localStorage 數據
+   * 參考：Webshare（Set cookies → Navigate）、Marian Caikovski（持久化 userDataDir 保留登入）
+   * https://www.webshare.io/academy-article/puppeteer-login
+   * https://marian-caikovski.medium.com/automatically-sign-in-with-google-using-puppeteer-cc2cc656da1c
+   * 流程：Set cookies（BrowserContext）→ Navigate to target → 補 localStorage → 重載
    *
    * @param page - Puppeteer Page 對象
    * @param sessionState - 會話狀態
@@ -235,18 +248,25 @@ class SessionManager {
         storageKeys: Object.keys(sessionState.localStorage).length,
       });
 
-      // 先導航到一個簡單的頁面，確保可以設置 cookies
-      await page.goto('about:blank');
+      const navOpts = {
+        waitUntil: 'domcontentloaded' as const,
+        timeout: TIMEOUTS.PAGE_LOAD_TIMEOUT,
+      };
 
-      // 設置 cookies
+      // 1. 先設定 cookies 再導向（與文章一致：Set cookies for the page session → Navigate to a page where login is required）
+      // 使用 BrowserContext 在導向前設定 cookie，使第一次請求 Gemini 就帶上登入 cookie
       if (sessionState.cookies.length > 0) {
-        await page.setCookie(...sessionState.cookies);
-        logger.debug(`Set ${sessionState.cookies.length} cookies`);
+        const context = page.browser().defaultBrowserContext();
+        await context.setCookie(...sessionState.cookies);
+        logger.debug(`Set ${sessionState.cookies.length} cookies in browser context (before navigation)`);
       }
 
-      // 注入 localStorage 數據
+      // 2. 導向 Gemini，請求會帶上剛設的 cookie
+      await page.goto(GEMINI_URL, navOpts);
+
+      // 3. 在當前頁（gemini.google.com）補 localStorage
       if (Object.keys(sessionState.localStorage).length > 0) {
-        await page.evaluateOnNewDocument((storage) => {
+        await page.evaluate((storage: Record<string, string>) => {
           try {
             for (const [key, value] of Object.entries(storage)) {
               localStorage.setItem(key, value);
@@ -255,9 +275,11 @@ class SessionManager {
             console.error('Failed to restore localStorage:', error);
           }
         }, sessionState.localStorage);
-
         logger.debug(`Injected ${Object.keys(sessionState.localStorage).length} localStorage items`);
       }
+
+      // 4. 重載讓 cookie + localStorage 一併生效
+      await page.reload(navOpts);
 
       logger.info('Session cookies and storage recovered successfully');
     } catch (error) {
@@ -281,25 +303,66 @@ class SessionManager {
     email?: string
   ): Promise<SessionState> {
     try {
-      // 獲取 cookies
-      const cookies = await page.cookies();
+      logger.debug('Attempting to extract session data...');
 
-      // 獲取 localStorage
-      const localStorage = await page.evaluate(() => {
-        const items: Record<string, string> = {};
-        for (let i = 0; i < window.localStorage.length; i++) {
-          const key = window.localStorage.key(i);
-          if (key) {
-            items[key] = window.localStorage.getItem(key) || '';
+      let cookies: Cookie[] = [];
+      let localStorage: Record<string, string> = {};
+      let userAgent = 'unknown';
+
+      // 嘗試獲取 cookies（帶錯誤恢復）
+      try {
+        cookies = await page.cookies();
+        logger.debug(`Extracted ${cookies.length} cookies`);
+      } catch (cookieError) {
+        const errorMsg = (cookieError as Error).message;
+        if (errorMsg.includes('Session closed') || errorMsg.includes('closed')) {
+          logger.warn('Page session closed, cookies may be unavailable');
+          // 嘗試從瀏覽器上下文獲取 cookies
+          try {
+            const context = page.browser().defaultBrowserContext();
+            cookies = await context.cookies();
+            logger.debug(`Retrieved ${cookies.length} cookies from browser context`);
+          } catch (contextError) {
+            logger.warn(`Could not retrieve cookies from context: ${(contextError as Error).message}`);
+            // 繼續進行，cookies 可能為空
           }
+        } else {
+          throw cookieError;
         }
-        return items;
-      });
+      }
 
-      // 獲取 User-Agent
-      const userAgent = await page.evaluate(() => {
-        return navigator.userAgent;
-      });
+      // 嘗試獲取 localStorage（帶錯誤恢復）
+      try {
+        localStorage = await page.evaluate(() => {
+          const items: Record<string, string> = {};
+          try {
+            for (let i = 0; i < window.localStorage.length; i++) {
+              const key = window.localStorage.key(i);
+              if (key) {
+                items[key] = window.localStorage.getItem(key) || '';
+              }
+            }
+          } catch (storageError) {
+            console.warn('Failed to access localStorage:', storageError);
+          }
+          return items;
+        });
+        logger.debug(`Extracted ${Object.keys(localStorage).length} localStorage items`);
+      } catch (storageError) {
+        const errorMsg = (storageError as Error).message;
+        logger.warn(`Could not extract localStorage: ${errorMsg}`);
+        // 繼續進行，localStorage 可能為空
+      }
+
+      // 嘗試獲取 User-Agent（帶錯誤恢復）
+      try {
+        userAgent = await page.evaluate(() => {
+          return navigator.userAgent;
+        });
+      } catch (uaError) {
+        logger.warn(`Could not retrieve User-Agent: ${(uaError as Error).message}`);
+        // 使用默認值繼續進行
+      }
 
       const sessionState: SessionState = {
         cookies,
@@ -308,6 +371,11 @@ class SessionManager {
         userAgent,
         email,
       };
+
+      logger.info('Session data extracted successfully', {
+        cookiesCount: cookies.length,
+        storageKeysCount: Object.keys(localStorage).length,
+      });
 
       return sessionState;
     } catch (error) {

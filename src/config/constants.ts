@@ -60,7 +60,6 @@ export const BROWSER_CONFIG = {
     '--disable-setuid-sandbox',
     '--disable-dev-shm-usage',
     '--disable-gpu',
-    '--single-process',
   ],
 
   /** 自定義瀏覽器路徑 */

@@ -1,18 +1,47 @@
 /**
  * 模型管理 API 路由
- * 提供可用模型列表和詳情
+ * 提供可用模型列表和詳情；可從 Gemini 頁面動態擷取模型（思考型/快速型等）
  */
 
 import express, { Router, Request, Response } from 'express';
 import { Logger } from '@/utils/logger.js';
 import { ModelInfoSchema } from '@/api/schemas/chat-schemas.js';
+import type { ModelInfo } from '@/api/schemas/chat-schemas.js';
 
 const logger = Logger.createLogger('ModelsRoutes');
 
+/** 動態擷取的模型（從頁面「思考型」選單取得），若為 null 則使用下方硬編碼列表 */
+let dynamicModels: ModelInfo[] | null = null;
+
 /**
- * 可用模型列表
+ * 設定從 Gemini 頁面擷取的模型列表（由啟動流程呼叫）
  */
-const AVAILABLE_MODELS = [
+export function setDynamicModels(models: { name: string; displayName: string; description?: string }[]): void {
+  if (!models.length) return;
+  dynamicModels = models.map((m) => ({
+    name: m.name,
+    displayName: m.displayName,
+    description: m.description ?? m.displayName,
+    inputTokenLimit: 1000000,
+    outputTokenLimit: 8192,
+    supportedGenerationMethods: ['generateContent', 'streamGenerateContent', 'countTokens'],
+  }));
+  logger.info('Dynamic models set from page', { count: dynamicModels.length });
+}
+
+/**
+ * 依 API 的 model name 取得對應的 displayName（供爬蟲切換 UI 用）
+ */
+export function getModelDisplayName(modelName: string): string | null {
+  const list = dynamicModels ?? AVAILABLE_MODELS;
+  const m = list.find((x) => x.name === modelName);
+  return m?.displayName ?? null;
+}
+
+/**
+ * 可用模型列表（擷取失敗或未擷取時的後備）
+ */
+const AVAILABLE_MODELS: ModelInfo[] = [
   {
     name: 'models/gemini-2.0-flash-exp',
     displayName: 'Gemini 2.0 Flash (Experimental)',
@@ -55,23 +84,21 @@ export function createModelsRoutes(): Router {
 
   /**
    * GET /v1/models
-   * 列出所有可用模型
+   * 列出所有可用模型（優先使用從頁面擷取的「思考型」等選單）
    */
   router.get('/v1/models', (req: Request, res: Response) => {
     try {
-      logger.debug('Listing available models');
+      const list = dynamicModels ?? AVAILABLE_MODELS;
+      logger.debug('Listing available models', { source: dynamicModels ? 'page' : 'fallback' });
 
-      // 解析分頁參數
       const pageSize = parseInt(String(req.query.pageSize || '10'), 10);
       const page = parseInt(String(req.query.page || '1'), 10);
-
-      // 計算分頁
       const startIdx = (page - 1) * pageSize;
       const endIdx = startIdx + pageSize;
-      const paginatedModels = AVAILABLE_MODELS.slice(startIdx, endIdx);
+      const paginatedModels = list.slice(startIdx, endIdx);
 
       logger.info('Models listed successfully', {
-        total: AVAILABLE_MODELS.length,
+        total: list.length,
         returned: paginatedModels.length,
         page,
         pageSize,
@@ -79,7 +106,7 @@ export function createModelsRoutes(): Router {
 
       res.json({
         models: paginatedModels,
-        total: AVAILABLE_MODELS.length,
+        total: list.length,
         page,
         pageSize,
       });
@@ -98,15 +125,15 @@ export function createModelsRoutes(): Router {
 
   /**
    * GET /v1/models/:model
-   * 獲取特定模型的詳細信息
+   * :model 可含斜線，例如 models/gemini-2.0-flash-exp
    */
-  router.get('/v1/models/:model', (req: Request, res: Response) => {
+  router.get('/v1/models/:model(.+)', (req: Request, res: Response) => {
     try {
       const { model } = req.params;
+      const list = dynamicModels ?? AVAILABLE_MODELS;
       logger.debug('Getting model details', { model });
 
-      // 查找模型
-      const modelInfo = AVAILABLE_MODELS.find((m) => m.name === model);
+      const modelInfo = list.find((m) => m.name === model);
 
       if (!modelInfo) {
         logger.warn('Model not found', { model });

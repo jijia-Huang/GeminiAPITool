@@ -13,7 +13,7 @@ import {
 } from '@/api/schemas/chat-schemas.js';
 import { asyncHandler } from '@/api/middlewares/error-handler.js';
 import { validateModelParameter } from '@/api/middlewares/validator.js';
-import { v4 as uuidv4 } from 'uuid';
+import { getModelDisplayName } from '@/api/routes/models.routes.js';
 
 const logger = Logger.createLogger('ChatRoutes');
 
@@ -31,10 +31,10 @@ export function createChatRoutes(
 
   /**
    * POST /v1/models/:model:generateContent
-   * 同步生成內容端點
+   * :model 可含斜線，例如 models/gemini-2.0-flash-exp
    */
   router.post(
-    '/v1/models/:model\\:generateContent',
+    '/v1/models/:model([^:]+)\\:generateContent',
     validateModelParameter,
     asyncHandler(async (req: Request, res: Response) => {
       try {
@@ -76,55 +76,64 @@ export function createChatRoutes(
           return;
         }
 
-        // 發送消息
+        // 發送消息（若指定 model 會先切換頁面上的模式再發送）
+        const modelDisplayName = getModelDisplayName(model) ?? undefined;
+        const effectiveConversationId = conversationId ?? 'default';
         const response = await crawler.sendMessage(messageText, {
-          conversationId,
+          conversationId: effectiveConversationId,
           timeout: requestData.generationConfig?.maxOutputTokens
             ? Math.max(requestData.generationConfig.maxOutputTokens * 10, 60000)
             : 60000,
+          modelDisplayName,
         });
 
-        // 保存對話
-        if (conversationId) {
-          try {
-            const userMessage = {
-              id: uuidv4(),
-              role: 'user',
-              content: messageText,
-              timestamp: Date.now(),
-            };
-
-            const modelMessage = {
-              id: uuidv4(),
-              role: 'model',
-              content: response,
-              timestamp: Date.now(),
-            };
-
-            await conversationStore.addMessage(conversationId, userMessage);
-            await conversationStore.addMessage(conversationId, modelMessage);
-
-            logger.debug('Messages saved to conversation', {
-              conversationId,
-              messageCount: 2,
-            });
-          } catch (saveError) {
-            const errorMsg = saveError instanceof Error ? saveError.message : String(saveError);
-            logger.warn('Failed to save messages to conversation', {
-              conversationId,
-              error: errorMsg,
-            });
-            // 不因為保存失敗而中斷流程
-          }
+        // 先以「從頁面擷取的完整對話」寫入 store，再從 store 取最後一則 model 作為 API 回傳（避免撈到第一則）
+        let responseToReturn = response;
+        try {
+          const fullConversation = crawler.getLastFullConversation();
+          const toSave =
+            fullConversation.length > 0
+              ? fullConversation
+              : [
+                  { role: 'user' as const, content: messageText },
+                  { role: 'model' as const, content: response },
+                ];
+          logger.info('[capture] 寫入 store 前', {
+            conversationId: effectiveConversationId,
+            messageCount: toSave.length,
+            fromPage: fullConversation.length > 0,
+          });
+          toSave.forEach((m, i) => {
+            const snippet = m.content.slice(0, 60).replace(/\n/g, ' ');
+            logger.info(`[capture] 即將寫入[${i}] ${m.role} len=${m.content.length}`, { snippet });
+          });
+          await conversationStore.setConversationMessages(
+            effectiveConversationId,
+            toSave,
+            'API 對話'
+          );
+          logger.info('[capture] 已寫入 store', {
+            conversationId: effectiveConversationId,
+            messageCount: toSave.length,
+          });
+          // 從剛寫入的對話取最後一則 model 作為回傳內容
+          const lastModel = toSave.filter((m) => m.role === 'model').pop();
+          if (lastModel?.content) responseToReturn = lastModel.content;
+        } catch (saveError) {
+          const errorMsg = saveError instanceof Error ? saveError.message : String(saveError);
+          logger.warn('Failed to save conversation', {
+            conversationId: effectiveConversationId,
+            error: errorMsg,
+          });
         }
 
-        // 構建響應
+        // 構建響應（使用從 store 取出的最後一則）
         const generateResponse = {
           candidates: [
             {
               content: {
                 role: 'model',
-                parts: [{ text: response }],
+                parts: [{ text: responseToReturn }],
               },
               finishReason: 'STOP',
               index: 0,
@@ -132,14 +141,14 @@ export function createChatRoutes(
           ],
           usageMetadata: {
             promptTokenCount: Math.ceil(messageText.length / 4),
-            candidatesTokenCount: Math.ceil(response.length / 4),
-            totalTokenCount: Math.ceil((messageText.length + response.length) / 4),
+            candidatesTokenCount: Math.ceil(responseToReturn.length / 4),
+            totalTokenCount: Math.ceil((messageText.length + responseToReturn.length) / 4),
           },
         };
 
         logger.info('Content generated successfully', {
           model,
-          responseLength: response.length,
+          responseLength: responseToReturn.length,
           conversationId,
         });
 
@@ -174,10 +183,10 @@ export function createChatRoutes(
 
   /**
    * POST /v1/models/:model:streamGenerateContent
-   * 流式生成內容端點
+   * :model 可含斜線，例如 models/gemini-2.0-flash-exp
    */
   router.post(
-    '/v1/models/:model\\:streamGenerateContent',
+    '/v1/models/:model([^:]+)\\:streamGenerateContent',
     validateModelParameter,
     asyncHandler(async (req: Request, res: Response) => {
       try {
@@ -185,10 +194,11 @@ export function createChatRoutes(
         const requestData = GenerateContentRequestSchema.parse(req.body);
         const { model } = req.params;
         const conversationId = req.query.conversationId as string | undefined;
+        const effectiveConversationId = conversationId ?? 'default';
 
         logger.info('Stream content request', {
           model,
-          conversationId,
+          conversationId: effectiveConversationId,
         });
 
         // 檢查爬蟲是否已初始化
@@ -223,22 +233,48 @@ export function createChatRoutes(
         res.setHeader('Connection', 'keep-alive');
         res.setHeader('Access-Control-Allow-Origin', '*');
 
-        // 發送消息並流式輸出
-        const response = await crawler.sendMessage(messageText, {
-          conversationId,
+        // 發送消息（若指定 model 會先切換頁面上的模式）
+        const modelDisplayName = getModelDisplayName(model) ?? undefined;
+        await crawler.sendMessage(messageText, {
+          conversationId: effectiveConversationId,
           timeout: requestData.generationConfig?.maxOutputTokens
             ? Math.max(requestData.generationConfig.maxOutputTokens * 10, 60000)
             : 60000,
+          modelDisplayName,
         });
 
-        // 流式發送響應（分塊）
+        // 先寫入 store，再從 store 取最後一則 model 作為流式回傳內容
+        let responseToStream = '';
+        try {
+          const fullConversation = crawler.getLastFullConversation();
+          const toSave =
+            fullConversation.length > 0
+              ? fullConversation
+              : [
+                  { role: 'user' as const, content: messageText },
+                  { role: 'model' as const, content: '' },
+                ];
+          await conversationStore.setConversationMessages(
+            effectiveConversationId,
+            toSave,
+            'API 對話'
+          );
+          const lastModel = toSave.filter((m) => m.role === 'model').pop();
+          if (lastModel?.content) responseToStream = lastModel.content;
+        } catch (saveError) {
+          const errorMsg = saveError instanceof Error ? saveError.message : String(saveError);
+          logger.warn('Failed to save streamed conversation', {
+            conversationId: effectiveConversationId,
+            error: errorMsg,
+          });
+        }
+
+        // 流式發送響應（分塊，使用從 store 取出的最後一則）
         const chunkSize = 50;
         let sentChars = 0;
-
-        while (sentChars < response.length) {
-          const chunk = response.substring(sentChars, sentChars + chunkSize);
+        while (sentChars < responseToStream.length) {
+          const chunk = responseToStream.substring(sentChars, sentChars + chunkSize);
           sentChars += chunkSize;
-
           const data = {
             candidates: [
               {
@@ -246,50 +282,19 @@ export function createChatRoutes(
                   role: 'model',
                   parts: [{ text: chunk }],
                 },
-                finishReason: sentChars >= response.length ? 'STOP' : null,
+                finishReason: sentChars >= responseToStream.length ? 'STOP' : null,
                 index: 0,
               },
             ],
           };
-
           res.write(`data: ${JSON.stringify(data)}\n\n`);
-
-          // 模擬流式延遲
           await new Promise(resolve => setTimeout(resolve, 50));
-        }
-
-        // 保存對話
-        if (conversationId) {
-          try {
-            const userMessage = {
-              id: uuidv4(),
-              role: 'user',
-              content: messageText,
-              timestamp: Date.now(),
-            };
-
-            const modelMessage = {
-              id: uuidv4(),
-              role: 'model',
-              content: response,
-              timestamp: Date.now(),
-            };
-
-            await conversationStore.addMessage(conversationId, userMessage);
-            await conversationStore.addMessage(conversationId, modelMessage);
-          } catch (saveError) {
-            const errorMsg = saveError instanceof Error ? saveError.message : String(saveError);
-            logger.warn('Failed to save streamed messages', {
-              conversationId,
-              error: errorMsg,
-            });
-          }
         }
 
         logger.info('Stream completed successfully', {
           model,
-          responseLength: response.length,
-          conversationId,
+          responseLength: responseToStream.length,
+          conversationId: effectiveConversationId,
         });
 
         res.end();
@@ -322,10 +327,10 @@ export function createChatRoutes(
 
   /**
    * POST /v1/models/:model:countTokens
-   * 計數 Token 端點
+   * :model 可含斜線，例如 models/gemini-2.0-flash-exp
    */
   router.post(
-    '/v1/models/:model\\:countTokens',
+    '/v1/models/:model([^:]+)\\:countTokens',
     validateModelParameter,
     asyncHandler(async (req: Request, res: Response) => {
       try {

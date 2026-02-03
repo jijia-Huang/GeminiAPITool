@@ -72,7 +72,7 @@ For detailed decision examples and quick lookup table, see [references/decision-
 
 ## OpenSpec + Agents 整合工作流
 
-當請求涉及 **proposal、spec、change、plan、breaking change、架構變更** 時，先讀 `@/openspec/AGENTS.md`，再依 OpenSpec 三階段與 agents 對應執行。完整對應與步驟見 [references/openspec-agents-workflow.md](references/openspec-agents-workflow.md)。
+當請求涉及 **proposal、spec、change、plan、breaking change、架構變更** 時，先讀 `@/openspec/AGENTS.md`，再依 OpenSpec 三階段與 agents 對應執行。**Stage 2 實作仍依本專案 TDD 流程**：先寫測試（Red）→ 最少實作通過（Green）→ 可選 Refactor → Reviewer。完整對應與步驟見 [references/openspec-agents-workflow.md](references/openspec-agents-workflow.md)。
 
 ### 觸發條件（走 OpenSpec 整合）
 
@@ -85,14 +85,14 @@ For detailed decision examples and quick lookup table, see [references/decision-
 | OpenSpec 階段 | 建議作法 |
 |---------------|----------|
 | **Stage 1: Creating Changes** | 使用指令 **OpenSpec: Proposal**；必要時先呼叫 **Planner** 分析需求與步驟，再產出 `proposal.md`、`tasks.md`、`design.md`（若需）、spec deltas，並執行 `openspec validate <id> --strict`。 |
-| **Stage 2: Implementing Changes** | 使用指令 **OpenSpec: Apply**；或依序呼叫 **Architect**（若需補設計）→ **Tester**（Red）→ **Implementer**（Green），輸入為 `openspec/changes/<id>/` 的 proposal / tasks / design。 |
+| **Stage 2: Implementing Changes** | **依 TDD 順序**：**OpenSpec: Apply** 或依序 **Architect**（若需補設計）→ **Tester（tdd-guide）先寫失敗測試（Red）** → **Implementer 最少實作通過（Green）** → 可選 Refactor → **Reviewer**。輸入為 `openspec/changes/<id>/` 的 proposal / tasks / design；Tester 依 spec scenarios 寫測試，Implementer 不寫不跑測試。 |
 | **Stage 3: Archiving Changes** | 使用指令 **OpenSpec: Archive**；可選 **Documentation** 更新文檔與歸檔後規格一致。 |
 
 ### 實作使用方式
 
 1. **收到提案/規格類請求**：先讀 `openspec/AGENTS.md` 與 `references/openspec-agents-workflow.md`，決定走「僅提案」或「提案 + 實作」。
 2. **Stage 1**：可建立 Task 給 **Planner**（`subagent_type: planner`）產出實施計畫與步驟，再撰寫 `openspec/changes/<id>/` 並驗證。
-3. **Stage 2**：可建立 Task 依序給 **Architect** / **Tester** / **Implementer**，或直接執行 **OpenSpec: Apply**。
+3. **Stage 2（TDD）**：可建立 Task **依 TDD 順序**給 **Architect**（若需）→ **Tester（tdd-guide）**（Red）→ **Implementer**（Green）→ 可選 Refactor → **Reviewer**；或執行 **OpenSpec: Apply** 時在步驟中明訂「先寫失敗測試再實作」。
 4. **Stage 3**：執行 **OpenSpec: Archive**，必要時再派 Task 給 **Documentation**。
 
 ## Implementation Pattern

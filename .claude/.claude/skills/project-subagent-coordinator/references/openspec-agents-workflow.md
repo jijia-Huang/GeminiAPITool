@@ -1,13 +1,13 @@
 # OpenSpec + Agents 整合工作流
 
-本文件說明如何將 **OpenSpec 三階段工作流**（Proposal → Implement → Archive）與 **`.claude/agents/`** 的專案子代理（Planner、Architect、Tester、Implementer、Reviewer、Documentation）合併使用。
+本文件說明如何將 **OpenSpec 三階段工作流**（Proposal → Implement → Archive）與 **`.claude/agents/`** 的專案子代理（Planner、Architect、Tester、Implementer、Reviewer、Documentation）合併使用。**Stage 2 實作一律依本專案 TDD**：先寫失敗測試（Red）→ 最少實作通過（Green）→ 可選 Refactor → Reviewer。
 
 ## 對應關係總覽
 
 | OpenSpec 階段 | 主要產物 | 建議使用的 Agent / 指令 | 說明 |
 |---------------|----------|------------------------|------|
 | **Stage 1: Creating Changes** | proposal.md, tasks.md, design.md, spec deltas | **Planner** + 指令 `OpenSpec: Proposal` | 需求分析、規格拆解、變更提案與驗證 |
-| **Stage 2: Implementing Changes** | 依 tasks.md 實作、測試、設計 | **Architect**（若有 design）→ **Tester** → **Implementer**；或直接依指令 `OpenSpec: Apply` | 依提案與 tasks 循序實作，可拆給各 agent |
+| **Stage 2: Implementing Changes** | 依 tasks.md **TDD**：先測試再實作 | **Architect**（若需）→ **Tester（Red）** → **Implementer（Green）** → 可選 Refactor → **Reviewer**；或指令 `OpenSpec: Apply`（步驟內含 TDD） | 與一般流程相同：先 Tester 寫失敗測試，再 Implementer 最少實作，不寫不跑測試 |
 | **Stage 3: Archiving Changes** | 歸檔、更新 specs | 指令 `OpenSpec: Archive`；可選 **Documentation** | 部署後歸檔變更、更新規格與文檔 |
 
 ## 何時走 OpenSpec + Agents 整合流程
@@ -34,17 +34,18 @@
 
 **觸發範例**：「幫我建立一個變更提案」「OpenSpec: Proposal」「建立 spec proposal for XXX」。
 
-## Stage 2：Implementing Changes（實作）
+## Stage 2：Implementing Changes（實作）— 依 TDD
 
-**目標**：依 `proposal.md`、`design.md`（若有）、`tasks.md` 循序完成實作，並保持 tasks 勾選與實際狀態一致。
+**目標**：依 `proposal.md`、`design.md`（若有）、`tasks.md` 循序完成實作，並保持 tasks 勾選與實際狀態一致。**本階段與一般開發相同，一律走 TDD**：先 Red（Tester）再 Green（Implementer），再可選 Refactor、Reviewer。
 
 1. **先讀** `openspec/changes/<id>/proposal.md`、`design.md`（若有）、`tasks.md`。
-2. **選擇 Agent 順序**（與既有 TDD 流程一致，但輸入改為「OpenSpec 提案」）：
+2. **Agent 順序（TDD）**：與「For Multi-Step Development Tasks」一致，輸入改為 OpenSpec 提案：
    - **Architect**（若 design.md 尚未足夠或需補 ADR）：產出架構決策與設計，供 Tester/Implementer 依循。
-   - **Tester (tdd-guide)**：依 REQUIREMENTS / 提案中的 scenarios 撰寫失敗的測試（Red）。
-   - **Implementer**：依 tasks.md 與既有測試撰寫最少實作（Green），僅 `src/`，不寫不跑測試。
-   - 可選 Refactor，再 **Reviewer (code-reviewer)**：代碼審查。
-3. **或使用指令**：直接執行 **`OpenSpec: Apply`**，由單一 Agent 依 steps 完成；若任務複雜，可將「讀 proposal → 拆任務 → 呼叫 Architect/Tester/Implementer」寫在 Coordinator 的流程裡。
+   - **Tester (tdd-guide) — 先寫測試（Red）**：依 REQUIREMENTS / 提案中的 scenarios 撰寫**失敗的測試**，跑測試確認為 Red 再進入下一步。
+   - **Implementer — 最少實作通過（Green）**：依 tasks.md 與**既有測試**撰寫最少程式碼讓測試通過，僅 `src/`，不撰寫新測試、不執行測試（由 Tester 負責）。
+   - **可選 Refactor**：由 Implementer 重構或 Tester 補覆蓋率，確認測試仍全過。
+   - **Reviewer (code-reviewer)**：代碼審查，只讀反饋。
+3. **或使用指令**：執行 **`OpenSpec: Apply`** 時，在步驟中明訂「先寫失敗測試（Red）再實作（Green）」；若任務複雜，由 Coordinator 拆成 Task 依序給 Architect → Tester → Implementer。
 4. **同步**：每完成 tasks.md 中的項目，將對應項目標為 `- [x]`。
 
 **觸發範例**：「實作 OpenSpec 變更 XXX」「OpenSpec: Apply」「依 proposal 實作 add-YYY」。
@@ -60,13 +61,13 @@
 
 ## 與既有 TDD 流程的關係
 
-- **一般功能開發**（無 OpenSpec）：Planner → Architect → Tester → Implementer → Reviewer → Documentation（見 [decision-guide.md](decision-guide.md)）。
+- **一般功能開發**（無 OpenSpec）：Planner → Architect → **Tester（Red）** → **Implementer（Green）** → 可選 Refactor → Reviewer → Documentation（見 [decision-guide.md](decision-guide.md)）。
 - **OpenSpec 驅動開發**：  
   - 先 **Stage 1**（Proposal），必要時用 **Planner** 協助分析與步驟；  
-  - 再 **Stage 2**（Apply），用 **Architect / Tester / Implementer**（與 **OpenSpec: Apply** 步驟一致）；  
+  - 再 **Stage 2**（Apply），**同樣依 TDD**：Architect（若需）→ **Tester（Red）** → **Implementer（Green）** → 可選 Refactor → Reviewer；  
   - 最後 **Stage 3**（Archive），用 **OpenSpec: Archive**，可選 Documentation。
 
-兩者可以並存：若使用者只說「幫我規劃/實作某功能」而不提 spec，走一般 TDD + agents；若提到 proposal/spec/change/plan 或 breaking/架構，則走 OpenSpec + agents 整合流程。
+兩者可以並存：無論是否走 OpenSpec，**Stage 2 實作都依 TDD**（先寫失敗測試再最少實作）。若使用者只說「幫我規劃/實作某功能」而不提 spec，走一般 TDD + agents；若提到 proposal/spec/change/plan 或 breaking/架構，則走 OpenSpec + agents 整合流程，Stage 2 仍維持 TDD。
 
 ## 指令與檔案對照
 
@@ -81,7 +82,7 @@
 
 1. **收到請求時**：若關鍵字含 proposal / spec / change / plan / breaking / 架構變更，先讀 `@/openspec/AGENTS.md` 與本文件。
 2. **Stage 1**：可建立 Task 給 **Planner**（subagent_type: `planner`），目標為「分析需求並產出實施計畫；若為 OpenSpec 提案，產出內容需可轉成 proposal.md / tasks.md / spec deltas」；再由主 Agent 或同一 session 撰寫 `openspec/changes/<id>/` 並執行 `openspec validate <id> --strict`。
-3. **Stage 2**：可建立 Task 依序給 **Architect**（若需）、**Tester**、**Implementer**，或直接執行 **OpenSpec: Apply** 並在步驟中引用 proposal/tasks/design。
+3. **Stage 2（TDD）**：可建立 Task **依 TDD 順序**給 **Architect**（若需）→ **Tester（tdd-guide）**（先寫失敗測試、Red）→ **Implementer**（最少實作、Green）→ 可選 Refactor → **Reviewer**；或執行 **OpenSpec: Apply** 時在步驟中明訂「先寫失敗測試再實作」，與一般 TDD 流程一致。
 4. **Stage 3**：執行 **OpenSpec: Archive**，必要時再派 Task 給 **Documentation**。
 
-這樣即可在 **project-subagent-coordinator** 中統一使用 OpenSpec 工作流與現有 agents。
+這樣即可在 **project-subagent-coordinator** 中統一使用 OpenSpec 工作流與現有 agents，且 **Stage 2 始終維持 TDD**。

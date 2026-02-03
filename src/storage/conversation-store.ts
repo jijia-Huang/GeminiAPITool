@@ -394,6 +394,52 @@ export class ConversationStore {
   }
 
   /**
+   * 以完整訊息列表覆寫對話內容（若對話不存在則建立）
+   * 用於每次從頁面擷取完整對話後寫入，之後可透過 GET /v1/conversations/:id 取得全部對話。
+   * @param conversationId 對話 ID（例如 API 的 conversationId 或 'default'）
+   * @param messages 訊息列表（role + content）
+   * @param title 可選標題（新建時使用，預設「API 對話」）
+   */
+  async setConversationMessages(
+    conversationId: string,
+    messages: Array<{ role: string; content: string }>,
+    title?: string
+  ): Promise<void> {
+    try {
+      let conversation = await this.get(conversationId);
+      const now = Date.now();
+      if (!conversation) {
+        conversation = {
+          id: conversationId,
+          title: title ?? 'API 對話',
+          createdAt: now,
+          updatedAt: now,
+          messages: [],
+        };
+      }
+      conversation.messages = messages.map((m) => ({
+        id: uuidv4(),
+        role: m.role,
+        content: m.content,
+        timestamp: now,
+      }));
+      conversation.updatedAt = now;
+      await this.save(conversation);
+      logger.debug('Conversation messages replaced', {
+        id: conversationId,
+        messageCount: conversation.messages.length,
+      });
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      logger.error('Failed to set conversation messages', {
+        id: conversationId,
+        error: errorMsg,
+      });
+      throw error;
+    }
+  }
+
+  /**
    * 添加消息到對話
    * @param conversationId 對話 ID
    * @param message 消息對象

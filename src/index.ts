@@ -4,6 +4,7 @@
  */
 
 import express from 'express';
+import readline from 'readline';
 import { Logger } from '@/utils/logger.js';
 import config from '@/config/env.js';
 import {
@@ -19,7 +20,7 @@ import { RequestQueue } from '@/core/request-queue.js';
 import { StorageManager } from '@/storage/storage-manager.js';
 import { createConversationRoutes } from '@/api/routes/conversations.routes.js';
 import { createChatRoutes } from '@/api/routes/chat.routes.js';
-import { createModelsRoutes } from '@/api/routes/models.routes.js';
+import { createModelsRoutes, setDynamicModels } from '@/api/routes/models.routes.js';
 import { createHealthRoutes, setServerStartTime } from '@/api/routes/health.routes.js';
 import { createRateLimiter } from '@/api/middlewares/rate-limiter.js';
 import { validateContentType, validateJSONBody } from '@/api/middlewares/validator.js';
@@ -43,6 +44,23 @@ class GeminiAPIApp {
     this.app = express();
     this.browserManager = BrowserManager.getInstance();
     this.storageManager = new StorageManager();
+  }
+
+  /**
+   * 等待用戶按 Enter 鍵
+   */
+  private async waitForUserInput(prompt: string): Promise<void> {
+    const rl = readline.createInterface({
+      input: process.stdin,
+      output: process.stdout,
+    });
+
+    return new Promise<void>((resolve) => {
+      rl.question(prompt, () => {
+        rl.close();
+        resolve();
+      });
+    });
   }
 
   /**
@@ -71,10 +89,72 @@ class GeminiAPIApp {
       await this.browserManager.initialize();
       logger.info('Browser initialized');
 
-      // 創建爬蟲實例
-      this.geminiCrawler = new GeminiCrawler();
+      // 提示用戶手動登入
+      logger.info('');
+      logger.info('═══════════════════════════════════════');
+      logger.info('請手動在瀏覽器中登入 Google Gemini');
+      logger.info('登入完成後，按 Enter 鍵繼續...');
+      logger.info('═══════════════════════════════════════');
+      logger.info('');
+
+      // 開啟瀏覽器讓用戶登入
       const browser = this.browserManager.getBrowser();
       const page = await browser.newPage();
+
+      try {
+        await page.goto(GEMINI_URL, {
+          waitUntil: 'domcontentloaded',
+          timeout: TIMEOUTS.PAGE_LOAD_TIMEOUT,
+        });
+      } catch (gotoError) {
+        logger.warn('Navigation warning, but continuing...', {
+          error: (gotoError as Error).message,
+        });
+      }
+
+      // 等待用戶登入並按 Enter
+      await this.waitForUserInput('\n按 Enter 鍵開始擷取對話... ');
+
+      logger.info('');
+      logger.info('正在擷取 Gemini 頁面上的對話列表...');
+
+      // 擷取並顯示當前頁面可見的對話，供確認是否正確抓到
+      try {
+        const conversations = await GeminiCrawler.listConversationsFromPage(page);
+        if (conversations.length > 0) {
+          logger.info(`目前已擷取到 ${conversations.length} 個對話：`);
+          conversations.forEach((c, i) => {
+            const idPart = c.id ? ` (id: ${c.id.slice(0, 40)}${c.id.length > 40 ? '…' : ''})` : '';
+            logger.info(`  ${i + 1}. ${c.title}${idPart}`);
+          });
+        } else {
+          logger.info('目前頁面上未擷取到對話列表（可能側邊欄未展開或結構不同），將繼續初始化。');
+        }
+      } catch (listErr) {
+        const msg = listErr instanceof Error ? listErr.message : String(listErr);
+        logger.warn('擷取對話列表時發生錯誤，將繼續初始化', { error: msg });
+      }
+
+      logger.info('');
+      logger.info('正在擷取頁面上的模型選單（思考型/快速型等）...');
+      try {
+        const pageModels = await GeminiCrawler.getModelsFromPage(page);
+        if (pageModels.length > 0) {
+          setDynamicModels(pageModels);
+          logger.info(`已從頁面擷取 ${pageModels.length} 個模型：${pageModels.map((m) => m.displayName).join('、')}`);
+        } else {
+          logger.info('未擷取到模型選單，API 將使用內建模型列表。');
+        }
+      } catch (modelErr) {
+        const msg = modelErr instanceof Error ? modelErr.message : String(modelErr);
+        logger.warn('擷取模型選單時發生錯誤，將使用內建列表', { error: msg });
+      }
+
+      logger.info('');
+      logger.info('正在初始化爬蟲...');
+
+      // 創建爬蟲實例
+      this.geminiCrawler = new GeminiCrawler();
       await this.geminiCrawler.initialize(page);
       logger.info('Gemini crawler initialized');
 
@@ -86,7 +166,9 @@ class GeminiAPIApp {
       this.requestQueue = new RequestQueue();
       logger.info('Request queue initialized');
 
-      logger.info('Initialization complete');
+      logger.info('');
+      logger.info('✅ 初始化完成，Server 即將啟動');
+      logger.info('');
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : String(error);
       logger.error('Failed to initialize application', {

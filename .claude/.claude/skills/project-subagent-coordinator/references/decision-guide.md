@@ -64,7 +64,7 @@
 → 後續流程由用戶決定是否繼續進入架構和實現階段
 ```
 
-### 場景 5：OpenSpec 驅動（提案 → 實作 → 歸檔）
+### 場景 5：OpenSpec 驅動（提案 → 實作（TDD）→ 歸檔）
 ```
 用戶: "幫我建立一個變更提案 / 寫 spec for XXX" 或 "OpenSpec: Proposal"
 ↓
@@ -76,7 +76,7 @@ openspec validate <id> --strict 通過後，用戶核准
 ↓
 用戶: "實作這個變更 / OpenSpec: Apply"
 ↓
-讀 proposal/tasks/design；可依序 Architect → Tester → Implementer，或直接執行 OpenSpec: Apply
+讀 proposal/tasks/design；依 TDD：Architect（若需）→ Tester（Red，先寫失敗測試）→ Implementer（Green，最少實作）→ 可選 Refactor → Reviewer；或執行 OpenSpec: Apply 時步驟內含「先 Red 再 Green」
 ↓
 完成後用戶: "歸檔 / OpenSpec: Archive"
 ↓
